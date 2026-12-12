@@ -1,11 +1,11 @@
 # UNREACHABLE on tatr-todo when stdin is empty
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
-- TAGS: bug,scope
+- TAGS: bug
 
 ```console
-tatr todo src/* < /dev/null
+$ tatr todo src/* < /dev/null
 src/huid.c:17: Found a TODO: Test Task 1
 #include "huid.h"
 

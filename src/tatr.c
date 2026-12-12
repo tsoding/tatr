@@ -502,7 +502,10 @@ typedef struct {
     const char *description;
 } Prompt_Option;
 
-char user_prompt(const char *prompt, Prompt_Option *options, size_t options_count)
+// prompt - the prompt displayed to the user,
+// options, options_size - the sized array of prompt options the user can pick from,
+// error_option - the option that will be returned in case of an error while reading stdin.
+char user_prompt(const char *prompt, Prompt_Option *options, size_t options_count, char error_option)
 {
     char buffer[256];
     for (;;) {
@@ -512,7 +515,7 @@ char user_prompt(const char *prompt, Prompt_Option *options, size_t options_coun
         }
         printf("?] ");
         fflush(stdout);
-        if (!fgets(buffer, sizeof(buffer), stdin)) return false;
+        if (!fgets(buffer, sizeof(buffer), stdin)) return error_option;
         for (char *it = buffer; *it; it += 1) *it = tolower(*it);
         String_View response = sv_trim(sv_from_cstr(buffer));
         if (sv_eq(response, SVLIT("?"))) {
@@ -586,7 +589,7 @@ bool open_files_in_editor(File_Paths files, bool force_unlimited)
             sb_appendf(&prompt, "You can change it by setting the %s%s%s environment variable.\n", uc(ANSI_CYAN), EDITOR_THRESHOLD_ENVAR_NAME, uc(ANSI_RESET));
             sb_appendf(&prompt, "Are you sure you want to open this many files at once?");
             sb_append_null(&prompt);
-            switch (user_prompt(temp_sprintf(prompt.items, files.count, file_threshold, EDITOR_THRESHOLD_ENVAR_NAME), options, ARRAY_LEN(options))) {
+            switch (user_prompt(temp_sprintf(prompt.items, files.count, file_threshold, EDITOR_THRESHOLD_ENVAR_NAME), options, ARRAY_LEN(options), 'q')) {
                 case 'y': break;
                 case 'n': case 'q': return_defer(true);
                 default: UNREACHABLE("user_prompt");
@@ -707,7 +710,7 @@ bool todo_run(Command *self, const char *program_name, int argc, char **argv)
                     { .c = 'a', .description = "yes until the end of file" },
                     { .c = 'c', .description = "no until the end of file" },
                 };
-                switch (user_prompt("Create a task from it?", options, ARRAY_LEN(options))) {
+                switch (user_prompt("Create a task from it?", options, ARRAY_LEN(options), 'q')) {
                 case 'y': break;
                 case 'e': edit = true; break;
                 case 'n': continue;
@@ -810,7 +813,7 @@ bool new_run(Command *self, const char *program_name, int argc, char **argv)
                     { .c = 'q', .description = "also no"   },
                 };
                 const char *prompt = temp_sprintf("%sWARNING!%s Task with this exact title already exists (%s%s%s). Create anyway?", uc(ANSI_YELLOW), uc(ANSI_RESET), uc(ANSI_CYAN), task->id, uc(ANSI_RESET));
-                switch (user_prompt(prompt, options, ARRAY_LEN(options))) {
+                switch (user_prompt(prompt, options, ARRAY_LEN(options), 'q')) {
                 case 'y': goto create_it_anyway;
                 case 'n': case 'q': return true;
                 default: UNREACHABLE("user_prompt");

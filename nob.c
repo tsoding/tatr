@@ -281,6 +281,7 @@ const char *get_current_date(void);
 bool test_tatr_new_sanity(Cmd *cmd);
 bool test_tatr_todo_sanity(Cmd *cmd);
 bool test_tatr_tag_task_without_tags_property(const char *file_loc, int line_loc, Cmd *cmd);
+bool test_tatr_todo_empty_input(const char *file_loc, int line_loc, Cmd *cmd);
 
 int main(int argc, char **argv)
 {
@@ -351,6 +352,7 @@ int main(int argc, char **argv)
         if (!test_tatr_new_sanity(&r.cmd)) return 1;
         if (!test_tatr_todo_sanity(&r.cmd)) return 1;
         if (!test_tatr_tag_task_without_tags_property(__FILE__, __LINE__, &r.cmd)) return 1;
+        if (!test_tatr_todo_empty_input(__FILE__, __LINE__, &r.cmd)) return 1;
     }
 
     if (run) {
@@ -426,6 +428,43 @@ bool expect_newline_count_in_file(const char *file_loc, int line_loc, const char
     return expect_needle_count_in_file(file_loc, line_loc, file_path, SVLIT("\n"),  expected_newline_count);
 }
 
+bool test_tatr_todo_empty_input(const char *file_loc, int line_loc, Cmd *cmd)
+{
+    bool result = true;
+    const char *saved_cwd = get_current_dir_temp();
+    String_Builder sb = {0};
+
+    if (file_exists(BUILD_FOLDER"test/")) {
+        if (!delete_directory_recursively(BUILD_FOLDER"test/")) return_defer(false);
+    }
+
+    if (!mkdir_if_not_exists(BUILD_FOLDER"test/")) return_defer(false);
+
+    set_current_dir(BUILD_FOLDER"test/");
+
+    cmd_append(cmd, "../tatr", "init");
+    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
+
+    if (!write_entire_file("empty.txt", NULL, 0)) return_defer(false);
+
+    sb_appendf(&sb, "// TO""DO: test\n");
+
+    if (!write_entire_file("test.c", sb.items, sb.count)) return_defer(false);
+
+    cmd_append(cmd, "../tatr");
+    cmd_append(cmd, "todo");
+    cmd_append(cmd, "test.c");
+    if (!cmd_run(cmd, .stdin_path = "empty.txt")) return_defer(false);
+
+defer:
+    set_current_dir(saved_cwd);
+    free(sb.items);
+    if (!result) {
+        fprintf(stderr, "%s:%d: TEST FAILED\n", file_loc, line_loc);
+    }
+    return result;
+}
+
 bool test_tatr_tag_task_without_tags_property(const char *file_loc, int line_loc, Cmd *cmd)
 {
     bool result = true;
@@ -499,16 +538,16 @@ bool test_tatr_todo_sanity(Cmd *cmd)
     if (!write_entire_file("stdin.txt", sb.items, sb.count)) return_defer(false);
 
     sb.count = 0;
-    sb_appendf(&sb, "// TODO: task 1\n");
-    sb_appendf(&sb, "/* TODO: task 2\n");
+    sb_appendf(&sb, "// TO""DO: task 1\n");
+    sb_appendf(&sb, "/* TO""DO: task 2\n");
     sb_appendf(&sb, "*/\n");
-    sb_appendf(&sb, "# TODO: task 3\n");
+    sb_appendf(&sb, "# TO""DO: task 3\n");
     if (!write_entire_file("todos", sb.items, sb.count)) return_defer(false);
 
     cmd_append(cmd, "../tatr", "todo", "./todos");
     if (!cmd_run(cmd, .stdin_path = "stdin.txt", .stdout_path = "stdout.txt")) return_defer(false);
     if (!expect_needle_count_in_file(__FILE__, __LINE__, "./todos", SVLIT("\n"),   4)) return_defer(false);
-    if (!expect_needle_count_in_file(__FILE__, __LINE__, "./todos", SVLIT("TODO"), 1)) return_defer(false);
+    if (!expect_needle_count_in_file(__FILE__, __LINE__, "./todos", SVLIT("TO""DO"), 1)) return_defer(false);
     if (!expect_needle_count_in_file(__FILE__, __LINE__, "./todos", SVLIT("TASK"), 2)) return_defer(false);
 
     cmd_append(cmd, "../tatr", "ls", "-id");
