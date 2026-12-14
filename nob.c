@@ -17,11 +17,11 @@
 #include "./thirdparty/nob.h"
 #define FLAG_IMPLEMENTATION
 #include "./thirdparty/flag.h"
-#include "./src/huid.h"
 
 #define BUILD_FOLDER      "build/"
 #define SRC_FOLDER        "src/"
 #define THIRDPARTY_FOLDER "thirdparty/"
+#define TESTER_FOLDER     "tester/"
 
 typedef enum {
     CC,
@@ -30,6 +30,9 @@ typedef enum {
     TCC,
     __compiler_count,
 } Compiler;
+
+bool make_build_h(Compiler compiler);
+const char *get_current_date(void);
 
 static_assert(__compiler_count == 4, "Amount of compilers have changed");
 const char *compiler_names[__compiler_count] = {
@@ -48,208 +51,6 @@ bool compiler_by_name(const char *name, Compiler *compiler)
         }
     }
     return false;
-}
-
-typedef struct {
-    Cmd cmd;
-    String_Builder sb_stdout;
-    String_Builder sb_stderr;
-    bool ok;
-} Test_Runner;
-
-bool test_runner_run(Test_Runner *r)
-{
-    const char *test_stdout_path = BUILD_FOLDER"test_stdout.txt";
-    const char *test_stderr_path = BUILD_FOLDER"test_stderr.txt";
-    Log_Handler *saved_log_handler = get_log_handler();
-    set_log_handler(null_log_handler);
-    {
-        r->ok = cmd_run(
-            &r->cmd,
-            .stdout_path = test_stdout_path,
-            .stderr_path = test_stderr_path,
-        );
-    }
-    set_log_handler(saved_log_handler);
-    r->sb_stdout.count = 0;
-    if (!read_entire_file(test_stdout_path, &r->sb_stdout)) return false;
-    r->sb_stderr.count = 0;
-    if (!read_entire_file(test_stderr_path, &r->sb_stderr)) return false;
-    return true;
-}
-
-bool run_query_payload(Test_Runner *r, const char *query_payload)
-{
-    cmd_append(&r->cmd, BUILD_FOLDER"tatr");
-    cmd_append(&r->cmd, "ls");
-    cmd_append(&r->cmd, "-debug");
-    cmd_append(&r->cmd, query_payload);
-    if (!test_runner_run(r)) return false;
-    return true;
-}
-
-bool expect_failure(Test_Runner *r)
-{
-    if (r->ok) {
-        nob_log(ERROR, "Command succeeded, but should've failed");
-        String_View svout = sb_to_sv(r->sb_stdout);
-        nob_log(ERROR, "STDOUT:");
-        fprintf(stderr, SV_Fmt"\n", SV_Arg(svout));
-        String_View sverr = sb_to_sv(r->sb_stderr);
-        nob_log(ERROR, "STDERR:");
-        fprintf(stderr, SV_Fmt"\n", SV_Arg(sverr));
-        return false;
-    }
-    return true;
-}
-
-bool expect_success(Test_Runner *r)
-{
-    if (!r->ok) {
-        nob_log(ERROR, "Command failed, but should've suceeded");
-        String_View svout = sb_to_sv(r->sb_stdout);
-        nob_log(ERROR, "STDOUT:");
-        fprintf(stderr, SV_Fmt"\n", SV_Arg(svout));
-        String_View sverr = sb_to_sv(r->sb_stderr);
-        nob_log(ERROR, "STDERR:");
-        fprintf(stderr, SV_Fmt"\n", SV_Arg(sverr));
-        return false;
-    }
-    return true;
-}
-
-#define assert_test_output(output_label, expected_stdout, actual_stdout) \
-    assert_test_output_loc(__FILE__, __LINE__, output_label, expected_stdout, actual_stdout)
-bool assert_test_output_loc(const char *file_loc, int line_loc, const char *output_label, String_View expected_stdout, String_View actual_stdout)
-{
-    if (!sv_eq(expected_stdout, actual_stdout)) {
-        nob_log(ERROR, "%s:%d: UNEXPECTED %s !!!", file_loc, line_loc, output_label);
-        nob_log(ERROR, "EXPECTED:");
-        fprintf(stderr, SV_Fmt"\n", SV_Arg(expected_stdout));
-        nob_log(ERROR, "ACTUAL:");
-        fprintf(stderr, SV_Fmt"\n", SV_Arg(actual_stdout));
-        return false;
-    }
-    return true;
-}
-
-bool test_ls_query_negation_of_complex_expression_in_parens(Test_Runner *r)
-{
-    nob_log(INFO, "Running %s...", __func__);
-    if (!run_query_payload(r, "not [tagged or :bug and :test and :foo and :bar]")) return false;
-    if (!expect_success(r)) return false;
-    if (!assert_test_output(
-        "STDOUT",
-        sv_from_cstr(
-            "QUERY TOKENS:\n"
-            "    not\n"
-            "    [\n"
-            "    tagged\n"
-            "    or\n"
-            "    :bug\n"
-            "    and\n"
-            "    :test\n"
-            "    and\n"
-            "    :foo\n"
-            "    and\n"
-            "    :bar\n"
-            "    ]\n"
-            "\n"
-            "QUERY OPS:\n"
-            "    QOP_TAGGED\n"
-            "    QOP_TAG bug\n"
-            "    QOP_TAG test\n"
-            "    QOP_AND\n"
-            "    QOP_TAG foo\n"
-            "    QOP_AND\n"
-            "    QOP_TAG bar\n"
-            "    QOP_AND\n"
-            "    QOP_OR\n"
-            "    QOP_NOT\n"),
-        sb_to_sv(r->sb_stdout))) return false;
-    if (!assert_test_output("STDERR", (String_View){0}, sb_to_sv(r->sb_stderr))) return false;
-    nob_log(INFO, "OK");
-    return true;
-}
-
-bool test_ls_query_not_stuck_to_open_paren(Test_Runner *r)
-{
-    nob_log(INFO, "Running %s...", __func__);
-    if (!run_query_payload(r, "not[:bug and :test] and :query")) return false;
-    if (!expect_success(r)) return false;
-    if (!assert_test_output(
-        "STDOUT",
-        sv_from_cstr(
-            "QUERY TOKENS:\n"
-            "    not\n"
-            "    [\n"
-            "    :bug\n"
-            "    and\n"
-            "    :test\n"
-            "    ]\n"
-            "    and\n"
-            "    :query\n"
-            "\n"
-            "QUERY OPS:\n"
-            "    QOP_TAG bug\n"
-            "    QOP_TAG test\n"
-            "    QOP_AND\n"
-            "    QOP_NOT\n"
-            "    QOP_TAG query\n"
-            "    QOP_AND\n"),
-        sb_to_sv(r->sb_stdout))) return false;
-    if (!assert_test_output("STDERR", (String_View){0}, sb_to_sv(r->sb_stderr))) return false;
-    nob_log(INFO, "OK");
-    return true;
-}
-
-bool test_ls_query_report_error_utf8(Test_Runner *r)
-{
-    nob_log(INFO, "Running %s...", __func__);
-    if (!run_query_payload(r, ":привет hello")) return false;
-    if (!expect_failure(r)) return false;
-    if (!assert_test_output("STDOUT", (String_View){0}, sb_to_sv(r->sb_stdout))) return false;
-    if (!assert_test_output(
-        "STDERR",
-        sv_from_cstr(
-            "Supported infix operators:\n"
-            "\n"
-            "    and  or                  - logical operators\n"
-            "    lt  le  gt  ge  eq  ne   - comparison operators\n"
-            "\n"
-            ":привет hello\n"
-            "        ^\n"
-            "ERROR: Unexpected infix operator `hello`\n"
-            ),
-        sb_to_sv(r->sb_stderr))) return false;
-    nob_log(INFO, "OK");
-    return true;
-}
-
-bool test_ls_query_priority_above_20(Test_Runner *r)
-{
-    nob_log(INFO, "Running %s...", __func__);
-    if (!run_query_payload(r, "priority gt 20")) return false;
-    if (!expect_success(r)) return false;
-    if (!assert_test_output(
-        "STDOUT",
-        SVLIT(
-            "QUERY TOKENS:\n"
-            "    priority\n"
-            "    gt\n"
-            "    20\n"
-            "\n"
-            "QUERY OPS:\n"
-            "    QOP_PRIORITY\n"
-            "    QOP_INTEGER 20\n"
-            "    QOP_GT\n"),
-        sb_to_sv(r->sb_stdout))) return false;
-    if (!assert_test_output(
-        "STDERR",
-        (String_View){0},
-        sb_to_sv(r->sb_stderr))) return false;
-    nob_log(INFO, "OK");
-    return true;
 }
 
 void cc(Cmd *cmd, Compiler compiler)
@@ -272,16 +73,10 @@ void cc(Cmd *cmd, Compiler compiler)
     cmd_append(cmd, "-Wno-unused-function");
     cmd_append(cmd, "-I"THIRDPARTY_FOLDER);
     cmd_append(cmd, "-I"BUILD_FOLDER);
+    cmd_append(cmd, "-I"SRC_FOLDER);
     if (compiler == CLANG) cmd_append(cmd, "-fsanitize=memory");
     cmd_append(cmd, "-ggdb");
 }
-
-bool make_build_h(Compiler compiler);
-const char *get_current_date(void);
-bool test_tatr_new_sanity(Cmd *cmd);
-bool test_tatr_todo_sanity(Cmd *cmd);
-bool test_tatr_tag_task_without_tags_property(const char *file_loc, int line_loc, Cmd *cmd);
-bool test_tatr_todo_empty_input(const char *file_loc, int line_loc, Cmd *cmd);
 
 int main(int argc, char **argv)
 {
@@ -344,15 +139,14 @@ int main(int argc, char **argv)
         cmd_append(&cmd, BUILD_FOLDER"tatr-test");
         if (!cmd_run(&cmd)) return 1;
 
-        Test_Runner r = {0};
-        if (!test_ls_query_negation_of_complex_expression_in_parens(&r)) return 1;
-        if (!test_ls_query_not_stuck_to_open_paren(&r)) return 1;
-        if (!test_ls_query_report_error_utf8(&r)) return 1;
-        if (!test_ls_query_priority_above_20(&r)) return 1;
-        if (!test_tatr_new_sanity(&r.cmd)) return 1;
-        if (!test_tatr_todo_sanity(&r.cmd)) return 1;
-        if (!test_tatr_tag_task_without_tags_property(__FILE__, __LINE__, &r.cmd)) return 1;
-        if (!test_tatr_todo_empty_input(__FILE__, __LINE__, &r.cmd)) return 1;
+        cc(&cmd, compiler);
+        cmd_append(&cmd, "-o", BUILD_FOLDER"tester");
+        cmd_append(&cmd, TESTER_FOLDER"tester.c");
+        if (!cmd_run(&cmd)) return 1;
+
+        cmd_append(&cmd, BUILD_FOLDER"tester");
+        cmd_append(&cmd, BUILD_FOLDER);
+        if (!cmd_run(&cmd)) return 1;
     }
 
     if (run) {
@@ -363,226 +157,6 @@ int main(int argc, char **argv)
     }
 
     return 0;
-}
-
-void sv_quote(String_View sv, String_Builder *quoted_sb)
-{
-    da_foreach (const char, x, &sv) {
-        switch (*x) {
-        case '\n': sb_appendf(quoted_sb, "\\n");  break;
-        case '"':  sb_appendf(quoted_sb, "\\\""); break;
-        case '\\': sb_appendf(quoted_sb, "\\\\"); break;
-        default:   sb_append (quoted_sb, *x);     break;
-        }
-    }
-}
-
-size_t count_needles(String_View haystack, String_View needle)
-{
-    int index = sv_find(haystack, needle);
-    size_t count = 0;
-    while (index >= 0) {
-        count += 1;
-        haystack.data  += index + needle.count;
-        haystack.count -= index + needle.count;
-        index = sv_find(haystack, needle);
-    }
-    return count;
-}
-
-bool count_needles_in_file(const char *file_path, String_View needle, size_t *needle_count)
-{
-    bool result = true;
-    String_Builder sb = {0};
-    if (!read_entire_file(file_path, &sb)) return_defer(false);
-    *needle_count = count_needles(sb_to_sv(sb), needle);
-defer:
-    free(sb.items);
-    return result;
-}
-
-bool expect_needle_count_in_file(const char *file_loc, int line_loc, const char *file_path, String_View needle, size_t expected_needle_count)
-{
-    String_Builder sb = {0};
-    bool result = true;
-    size_t needle_count = 0;
-    if (!count_needles_in_file(file_path, needle, &needle_count)) return_defer(false);
-    if (needle_count != expected_needle_count) {
-        sv_quote(needle, &sb);
-        String_View quoted_needle = sb_to_sv(sb);
-        fprintf(stderr, "%s:%d: Expected %zu \""SV_Fmt"\" in %s but got %zu\n", file_loc, line_loc, expected_needle_count, SV_Arg(quoted_needle), file_path, needle_count);
-        return_defer(false);
-    }
-defer:
-    free(sb.items);
-    return result;
-}
-
-bool count_newlines_in_file(const char *file_path, size_t *newline_count)
-{
-    return count_needles_in_file(file_path, SVLIT("\n"), newline_count);
-}
-
-bool expect_newline_count_in_file(const char *file_loc, int line_loc, const char *file_path, size_t expected_newline_count)
-{
-    return expect_needle_count_in_file(file_loc, line_loc, file_path, SVLIT("\n"),  expected_newline_count);
-}
-
-bool test_tatr_todo_empty_input(const char *file_loc, int line_loc, Cmd *cmd)
-{
-    bool result = true;
-    const char *saved_cwd = get_current_dir_temp();
-    String_Builder sb = {0};
-
-    if (file_exists(BUILD_FOLDER"test/")) {
-        if (!delete_directory_recursively(BUILD_FOLDER"test/")) return_defer(false);
-    }
-
-    if (!mkdir_if_not_exists(BUILD_FOLDER"test/")) return_defer(false);
-
-    set_current_dir(BUILD_FOLDER"test/");
-
-    cmd_append(cmd, "../tatr", "init");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-
-    if (!write_entire_file("empty.txt", NULL, 0)) return_defer(false);
-
-    sb_appendf(&sb, "// TO""DO: test\n");
-
-    if (!write_entire_file("test.c", sb.items, sb.count)) return_defer(false);
-
-    cmd_append(cmd, "../tatr");
-    cmd_append(cmd, "todo");
-    cmd_append(cmd, "test.c");
-    if (!cmd_run(cmd, .stdin_path = "empty.txt")) return_defer(false);
-
-defer:
-    set_current_dir(saved_cwd);
-    free(sb.items);
-    if (!result) {
-        fprintf(stderr, "%s:%d: TEST FAILED\n", file_loc, line_loc);
-    }
-    return result;
-}
-
-bool test_tatr_tag_task_without_tags_property(const char *file_loc, int line_loc, Cmd *cmd)
-{
-    bool result = true;
-    const char *saved_cwd = get_current_dir_temp();
-    String_Builder sb = {0};
-
-    if (file_exists(BUILD_FOLDER"test/")) {
-        if (!delete_directory_recursively(BUILD_FOLDER"test/")) return_defer(false);
-    }
-
-    if (!mkdir_if_not_exists(BUILD_FOLDER"test/")) return_defer(false);
-
-    set_current_dir(BUILD_FOLDER"test/");
-
-    cmd_append(cmd, "../tatr", "init");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-
-    const char *task_id = temp_new_huid(NULL);
-    if (!mkdir_if_not_exists(temp_sprintf("tasks/%s", task_id))) return_defer(false);
-    const char *task_md_path = temp_sprintf("tasks/%s/TASK.md", task_id);
-
-    sb_appendf(&sb, "# Test\n");
-    sb_appendf(&sb, "\n");
-    sb_appendf(&sb, "- PRIORITY: 69\n");
-    sb_appendf(&sb, "- STATUS: OPEN\n");
-    sb_appendf(&sb, "\n");
-    sb_appendf(&sb, "A task without TAGS property\n");
-    if (!write_entire_file(task_md_path, sb.items, sb.count)) return_defer(false);
-
-    cmd_append(cmd, "../tatr", "ls", "-update", "+aboba", "any");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-
-    if (!expect_needle_count_in_file(__FILE__, __LINE__, task_md_path, SVLIT("aboba"), 1)) return_defer(false);
-
-defer:
-    set_current_dir(saved_cwd);
-    free(sb.items);
-    if (!result) {
-        fprintf(stderr, "%s:%d: TEST FAILED\n", file_loc, line_loc);
-    }
-    return result;
-}
-
-bool test_tatr_todo_sanity(Cmd *cmd)
-{
-    bool result = true;
-    const char *saved_cwd = get_current_dir_temp();
-    String_Builder sb = {0};
-
-    if (file_exists(BUILD_FOLDER"test/")) {
-        if (!delete_directory_recursively(BUILD_FOLDER"test/")) return_defer(false);
-    }
-
-    if (!mkdir_if_not_exists(BUILD_FOLDER"test/")) return_defer(false);
-
-    set_current_dir(BUILD_FOLDER"test/");
-
-    cmd_append(cmd, "../tatr", "init");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-
-    cmd_append(cmd, "../tatr", "ls", "-id");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-    if (!expect_newline_count_in_file(__FILE__, __LINE__, "stdout.txt", 1)) return_defer(false);
-
-    sb.count = 0;
-    sb_appendf(&sb, "y\n");
-    sb_appendf(&sb, "n\n");
-    sb_appendf(&sb, "y\n");
-    if (!write_entire_file("stdin.txt", sb.items, sb.count)) return_defer(false);
-
-    sb.count = 0;
-    sb_appendf(&sb, "// TO""DO: task 1\n");
-    sb_appendf(&sb, "/* TO""DO: task 2\n");
-    sb_appendf(&sb, "*/\n");
-    sb_appendf(&sb, "# TO""DO: task 3\n");
-    if (!write_entire_file("todos", sb.items, sb.count)) return_defer(false);
-
-    cmd_append(cmd, "../tatr", "todo", "./todos");
-    if (!cmd_run(cmd, .stdin_path = "stdin.txt", .stdout_path = "stdout.txt")) return_defer(false);
-    if (!expect_needle_count_in_file(__FILE__, __LINE__, "./todos", SVLIT("\n"),   4)) return_defer(false);
-    if (!expect_needle_count_in_file(__FILE__, __LINE__, "./todos", SVLIT("TO""DO"), 1)) return_defer(false);
-    if (!expect_needle_count_in_file(__FILE__, __LINE__, "./todos", SVLIT("TASK"), 2)) return_defer(false);
-
-    cmd_append(cmd, "../tatr", "ls", "-id");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-    if (!expect_newline_count_in_file(__FILE__, __LINE__, "stdout.txt", 2)) return_defer(false);
-
-defer:
-    set_current_dir(saved_cwd);
-    free(sb.items);
-    return result;
-}
-
-bool test_tatr_new_sanity(Cmd *cmd)
-{
-    bool result = true;
-    const char *saved_cwd = get_current_dir_temp();
-
-    if (file_exists(BUILD_FOLDER"test/")) {
-        if (!delete_directory_recursively(BUILD_FOLDER"test/")) return_defer(false);
-    }
-
-    if (!mkdir_if_not_exists(BUILD_FOLDER"test/")) return_defer(false);
-
-    set_current_dir(BUILD_FOLDER"test/");
-
-    cmd_append(cmd, "../tatr", "init");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-
-    cmd_append(cmd, "../tatr", "new");
-    cmd_append(cmd, "-p", "69");
-    cmd_append(cmd, "-t", "foo,bar,baz");
-    cmd_append(cmd, "Sanity check task");
-    if (!cmd_run(cmd, .stdout_path = "stdout.txt")) return_defer(false);
-
-defer:
-    set_current_dir(saved_cwd);
-    return result;
 }
 
 bool make_build_h(Compiler compiler)
@@ -694,5 +268,3 @@ const char *get_current_date(void)
     sb_append_null(&sb);
     return sb.items;
 }
-
-#include "./src/huid.c"
