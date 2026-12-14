@@ -470,7 +470,6 @@ bool test_tatr_tag_task_without_tags_property(const char *file_loc, int line_loc
     bool result = true;
     const char *saved_cwd = get_current_dir_temp();
     String_Builder sb = {0};
-    size_t newlines = 0;
 
     if (file_exists(BUILD_FOLDER"test/")) {
         if (!delete_directory_recursively(BUILD_FOLDER"test/")) return_defer(false);
@@ -514,7 +513,6 @@ bool test_tatr_todo_sanity(Cmd *cmd)
     bool result = true;
     const char *saved_cwd = get_current_dir_temp();
     String_Builder sb = {0};
-    size_t newlines = 0;
 
     if (file_exists(BUILD_FOLDER"test/")) {
         if (!delete_directory_recursively(BUILD_FOLDER"test/")) return_defer(false);
@@ -662,7 +660,7 @@ defer:
     free(sb_compiler_version_txt.items);
     free(sb_tasks_readme_md.items);
     free(sb_git_hash.items);
-    return true;
+    return result;
 }
 
 const char *get_current_date(void)
