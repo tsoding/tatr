@@ -12,6 +12,7 @@
 //
 // You should have received a copy of the GNU General Public License along
 // with this program; if not, see <https://www.gnu.org/licenses/>.
+#define _DEFAULT_SOURCE
 #define NOB_IMPLEMENTATION
 #define NOB_WARN_DEPRECATED
 #include "./thirdparty/nob.h"
