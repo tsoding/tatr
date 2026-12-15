@@ -118,6 +118,10 @@
 #define NOBDEF
 #endif /* NOBDEF */
 
+#if defined(__unix__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #ifndef NOB_ASSERT
 #include <assert.h>
 #define NOB_ASSERT assert
@@ -381,11 +385,13 @@ NOBDEF void nob_dir_entry_close(Nob_Dir_Entry dir);
 #define nob_da_free(da) NOB_FREE((da).items)
 
 // Append several items to a dynamic array
-#define nob_da_append_many(da, new_items, new_items_count)                                      \
-    do {                                                                                        \
-        nob_da_reserve((da), (da)->count + (new_items_count));                                  \
-        memcpy((da)->items + (da)->count, (new_items), (new_items_count)*sizeof(*(da)->items)); \
-        (da)->count += (new_items_count);                                                       \
+#define nob_da_append_many(da, new_items, new_items_count)                                          \
+    do {                                                                                            \
+        if (new_items_count) {                                                                      \
+            nob_da_reserve((da), (da)->count + (new_items_count));                                  \
+            memcpy((da)->items + (da)->count, (new_items), (new_items_count)*sizeof(*(da)->items)); \
+            (da)->count += (new_items_count);                                                       \
+        }                                                                                           \
     } while (0)
 
 #define nob_da_resize(da, new_size)     \
@@ -804,10 +810,10 @@ NOBDEF char *nob_temp_running_executable_path(void);
 
 #ifndef nob_cc
 #  if _WIN32
-#    if defined(__GNUC__)
-#       define nob_cc(cmd) nob_cmd_append(cmd, "cc")
-#    elif defined(__clang__)
+#    if defined(__clang__)
 #       define nob_cc(cmd) nob_cmd_append(cmd, "clang")
+#    elif defined(__GNUC__)
+#       define nob_cc(cmd) nob_cmd_append(cmd, "cc")
 #    elif defined(_MSC_VER)
 #       define nob_cc(cmd) nob_cmd_append(cmd, "cl.exe")
 #    elif defined(__TINYC__)
@@ -965,10 +971,13 @@ NOBDEF int nob_sv_find(Nob_String_View haystack, Nob_String_View needle);
 
 #define NOB_SVNULL ((Nob_String_View){0})
 
+// @no-release: better names than NOB_SV_Fmt2 and NOB_SB_Fmt2
+
 #define NOB_SB_Fmt2 NOB_SV_Fmt2
 #define NOB_SB_Arg(sb) (int) (sb).count, (sb).items
 
 // printf macros for String_View
+// @no-release: wait, why these printf macros are redefinable?
 #ifndef NOB_SV_Fmt2
 #define NOB_SV_Fmt2 ".*s"
 #endif // NOB_SV_Fmt2
@@ -2035,7 +2044,11 @@ NOBDEF void nob_default_log_handler(Nob_Log_Level level, const char *fmt, va_lis
 
     size_t mark = nob_temp_save();
     const char *msg = nob_temp_vsprintf(fmt, args);
-    fprintf(stderr, "%s%s\n", prefix, msg);
+    int msg_len = strlen(msg);
+    fprintf(stderr, "%s%s", prefix, msg);
+    if (msg_len && *(msg + msg_len - 1) != '\n') {
+        fprintf(stderr, "\n");
+    }
     nob_temp_rewind(mark);
 }
 
@@ -2068,7 +2081,11 @@ NOBDEF void nob_cancer_log_handler(Nob_Log_Level level, const char *fmt, va_list
 
     size_t mark = nob_temp_save();
     const char *msg = nob_temp_vsprintf(fmt, args);
-    fprintf(stderr, "%s%s\n", prefix, msg);
+    int msg_len = strlen(msg);
+    fprintf(stderr, "%s%s", prefix, msg);
+    if (msg_len && *(msg + msg_len - 1) != '\n') {
+        fprintf(stderr, "\n");
+    }
     nob_temp_rewind(mark);
 }
 
@@ -3022,6 +3039,8 @@ Nob_Git_Hash_Result nob_sb_append_git_hash(Nob_String_Builder *sb, const char *b
     Nob_String_Builder git_status_sb = {0};
     Nob_String_View git_status_sv = {0};
 
+    // @no-release: it would be better to suffix the names with some sort of random suffix,
+    // or maybe even use the platforms temporary files mechanism.
     const char *git_status_txt_path = nob_temp_sprintf("%s/%s", build_folder, "git_status.txt");
     const char *git_hash_txt_path   = nob_temp_sprintf("%s/%s", build_folder, "git_hash.txt");
 
@@ -3259,13 +3278,16 @@ defer:
 /*
    Revision history:
 
-    3.11.0+ (          ) Add NOB_OVERWRITE_TEMP_ON_REWIND (by @rexim)
-                         Add NOB_SV_Fmt2, NOB_SVNULL (by @rexim)
-                         Add NOB_SB_Fmt2, NOB_SB_Arg (by @rexim)
-                         Add nob_delete_directory_recursively() (by @rexim)
+     3.11.0 (2026-12-15) Add NOB_OVERWRITE_TEMP_ON_REWIND (by @rexim)
+                         Add NOB_SVNULL (by @rexim)
+                         Add nob_delete_directory_recursively (by @rexim)
                          Add nob_sv_find() (by @rexim)
                          Add nob_sb_append_sb() (by @rexim)
-                         Add nob_sb_append_git_hash() (by @rexim)
+                         Make nob_da_append_many() do nothing if new_items_count is 0 (by @rexim)
+                           This was caught by clang's UBSan. Apparently passing NULL-s
+                           to memcpy is UB even if the size is 0.
+     3.10.1 (2026-10-28) Set _POSIX_C_SOURCE to 200809L for Unix environments (by @aalmkainzi)
+                         Make nob_cc check for clang first on _WIN32 (by @aalmkainzi)
      3.10.0 (2026-07-17) Make NOB_SVLIT a bit more usable at compile-time (by @Arhcout)
                          Add NOB_SVLIT_STATIC for when a compiler simply refuses to accept NOB_SVLIT() at compile-time (looking at you `cl.exe /TC`) (by @rexim)
       3.9.0 (2026-07-15) Add NOB_TODOF() and NOB_UNREACHABLEF()
@@ -3478,7 +3500,7 @@ defer:
         without really modifying any existing functionality.
       - Breaking backward compatibility in a MINOR release should be considered a bug and
         should be promptly fixed in the next PATCH release.
-      - `+` in front of the version means means unstable version currently in development.
+      - `+` in front of the version means unstable version currently in development.
 
    API conventions:
 
