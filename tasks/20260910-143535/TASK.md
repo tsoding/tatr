@@ -13,4 +13,4 @@ We can probably steal some ideas from [sqlite3][1]. It locks database
 if you start [`BEGIN EXCLUSIVE;`][2]
 
 [1]: https://sqlite.org/index.html
-[2]: https://www.sqlite.org/lang_transaction.html#deferred_immediate_and_exclusive
+[2]: https://www.sqlite.org/lang_transaction.html#deferred_immediate_and_exclusive_transactions
