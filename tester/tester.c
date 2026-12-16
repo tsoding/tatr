@@ -9,6 +9,26 @@ typedef struct {
     const char *build_folder;
 } Test_Runner;
 
+// TODO: doesn't work in multi-threaded environment
+Log_Handler *saved_log_handler = NULL;
+
+void suppress_errors_log_handler(Log_Level level, const char *fmt, va_list args)
+{
+    if (level == ERROR) return;
+    saved_log_handler(level, fmt, args);
+}
+
+#define cmd_run_expecting_failure(cmd, ...) cmd_run_expecting_failure_opt((cmd), __FILE__, __LINE__, NOB_CLIT(Nob_Cmd_Opt){ __VA_ARGS__ })
+bool cmd_run_expecting_failure_opt(Cmd *cmd, const char *file_loc, int line_loc, Nob_Cmd_Opt opt)
+{
+    saved_log_handler = get_log_handler();
+    set_log_handler(suppress_errors_log_handler);
+    bool success = cmd_run_opt(cmd, opt);
+    set_log_handler(saved_log_handler);
+    if (success) nob_log(ERROR, "Command succeeded, but should've failed");
+    return !success;
+}
+
 #define test_runner_begin(r) test_runner_begin_impl(__func__, (r))
 bool test_runner_begin_impl(const char *func_name, Test_Runner *r)
 {
@@ -165,9 +185,7 @@ bool test_ls_query_report_error_utf8(const char *file_loc, int line_loc, Test_Ru
     cmd_append(&r->cmd, "ls");
     cmd_append(&r->cmd, "-debug");
     cmd_append(&r->cmd, ":привет hello");
-    bool ok = cmd_run(&r->cmd, .stdout_path = "stdout.txt", .stderr_path = "stderr.txt");
-    if (ok) {
-        nob_log(ERROR, "Command suceeded when it was expected to fail");
+    if (!cmd_run_expecting_failure(&r->cmd, .stdout_path = "stdout.txt", .stderr_path = "stderr.txt")) {
         return_defer(false);
     }
 
@@ -425,11 +443,7 @@ bool test_tatr_ls_incomplete_query(const char *file_loc, int line_loc, Test_Runn
 
     cmd_append(&r->cmd, "./tatr");
     cmd_append(&r->cmd, "ls");
-    cmd_append(&r->cmd, ":bug and");
-    bool ok = cmd_run(&r->cmd, .stderr_path = "stderr.txt");
-    if (ok) {
-        // TASK(20261216-062833): the tests that are expected to fail still print error messages to logs which is confusing
-        nob_log(ERROR, "ERROR: Command suceeded when it was expected to fail\n");
+    if (!cmd_run_expecting_failure(&r->cmd, .stderr_path = "stderr.txt")) {
         return_defer(false);
     }
 

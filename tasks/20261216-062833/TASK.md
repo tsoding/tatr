@@ -1,8 +1,8 @@
 # the tests that are expected to fail still print error messages to logs which is confusing
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
-- TAGS: bug,scope
+- TAGS: bug
 
 ```console
 $ ./nob -test
