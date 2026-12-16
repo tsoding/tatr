@@ -1,7 +1,7 @@
 # Incomplete queries segfault
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
-- TAGS: bug,scope
+- TAGS: bug
 
 `tatr ls :bug and`

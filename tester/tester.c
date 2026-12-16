@@ -418,9 +418,51 @@ defer:
     return result;
 }
 
+bool test_tatr_ls_incomplete_query(const char *file_loc, int line_loc, Test_Runner *r)
+{
+    bool result = true;
+    if (!test_runner_begin(r)) return_defer(false);
+
+    cmd_append(&r->cmd, "./tatr");
+    cmd_append(&r->cmd, "ls");
+    cmd_append(&r->cmd, ":bug and");
+    bool ok = cmd_run(&r->cmd, .stderr_path = "stderr.txt");
+    if (ok) {
+        // TASK(20261216-062833): the tests that are expected to fail still print error messages to logs which is confusing
+        nob_log(ERROR, "ERROR: Command suceeded when it was expected to fail\n");
+        return_defer(false);
+    }
+
+    r->sb.count = 0;
+    if (!read_entire_file("stderr.txt", &r->sb)) return_defer(false);
+    if (!assert_test_output(
+        "STDERR",
+        SVLIT(
+            "What are primary expressions:\n"
+            "\n"
+            "    :<tag>         - checks if task has a tag\n"
+            "    [ <expr> ]     - same as previous but for Bash users\n"
+            "    not <primary>  - negation of a primary expression\n"
+            "    any            - expression that always returns true\n"
+            "    tagged         - checks if a task is tagged\n"
+            "    priority       - priority of a task as an integer\n"
+            "    <number>       - signed integer\n"
+            "    <huid>         - valid id of a task\n"
+            "\n"
+            ":bug and\n"
+            "        ^\n"
+            "ERROR: Primary expression is expected here.\n"),
+        sb_to_sv(r->sb))) return_defer(false);
+
+defer:
+    test_runner_finish(r);
+    if (!result) fprintf(stderr, "%s:%d: TEST FAILED\n", file_loc, line_loc);
+    return result;
+}
+
 void usage(const char *program_name)
 {
-    fprintf(stderr, "Usage: %s <build-foldef>\n", program_name);
+    fprintf(stderr, "Usage: %s <build-folder>\n", program_name);
 }
 
 int main(int argc, char **argv)
@@ -443,6 +485,7 @@ int main(int argc, char **argv)
     if (!test_tatr_todo_sanity(__FILE__, __LINE__, &r)) return 1;
     if (!test_tatr_tag_task_without_tags_property(__FILE__, __LINE__, &r)) return 1;
     if (!test_tatr_todo_empty_input(__FILE__, __LINE__, &r)) return 1;
+    if (!test_tatr_ls_incomplete_query(__FILE__, __LINE__, &r)) return 1;
     return 0;
 }
 

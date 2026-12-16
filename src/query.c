@@ -29,7 +29,10 @@ int is_not_bracket_nor_space(int x)
 bool chop_next_query_token(String_View *src, String_View *token)
 {
     *src = sv_trim_left(*src);
-    if (src->count == 0) return false;
+    if (src->count == 0) {
+        *token = sv_from_parts(src->data, 0);
+        return false;
+    }
     if (sv_starts_with(*src, SVLIT("["))) {
         *token = sv_chop_left(src, 1);
         return true;
