@@ -18,8 +18,8 @@ void suppress_errors_log_handler(Log_Level level, const char *fmt, va_list args)
     saved_log_handler(level, fmt, args);
 }
 
-#define cmd_run_expecting_failure(cmd, ...) cmd_run_expecting_failure_opt((cmd), __FILE__, __LINE__, NOB_CLIT(Nob_Cmd_Opt){ __VA_ARGS__ })
-bool cmd_run_expecting_failure_opt(Cmd *cmd, const char *file_loc, int line_loc, Nob_Cmd_Opt opt)
+#define cmd_run_expecting_failure(cmd, ...) cmd_run_expecting_failure_opt((cmd), NOB_CLIT(Nob_Cmd_Opt){ __VA_ARGS__ })
+bool cmd_run_expecting_failure_opt(Cmd *cmd, Nob_Cmd_Opt opt)
 {
     saved_log_handler = get_log_handler();
     set_log_handler(suppress_errors_log_handler);
@@ -443,6 +443,7 @@ bool test_tatr_ls_incomplete_query(const char *file_loc, int line_loc, Test_Runn
 
     cmd_append(&r->cmd, "./tatr");
     cmd_append(&r->cmd, "ls");
+    cmd_append(&r->cmd, ":bug and");
     if (!cmd_run_expecting_failure(&r->cmd, .stderr_path = "stderr.txt")) {
         return_defer(false);
     }
