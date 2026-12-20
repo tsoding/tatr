@@ -28,6 +28,10 @@
 
 #include <inttypes.h>
 
+#ifdef TASKS_LOCK
+#include <sys/file.h>
+#endif // TASKS_LOCK
+
 #define DEFAULT_TASK_TITLE "New Task"
 #define DEFAULT_PRIORITY 100
 
@@ -55,6 +59,29 @@ bool get_current_dir_path(Path *cwd_path)
     const char *cwd_path_cstr = get_current_dir_temp();
     if (!cwd_path_cstr) return false;
     path_parse(cwd_path, sv_from_cstr(get_current_dir_temp()));
+    return true;
+}
+
+bool lock_tasks_dir(const char *dir_path)
+{
+#ifdef TASKS_LOCK
+    int fd = open(dir_path, O_RDONLY);
+    if (fd < 0) {
+        fprintf(stderr, "ERROR: could not open %s: %s\n", dir_path, strerror(errno));
+        return false;
+    }
+    if (flock(fd, LOCK_EX | LOCK_NB) < 0) {
+        if (errno == EWOULDBLOCK) {
+            fprintf(stderr, "ERROR: %s folder is locked by another instance of tatr!\n", dir_path);
+            return false;
+        }
+        fprintf(stderr, "ERROR: could not lock %s: %s\n", dir_path, strerror(errno));
+        return false;
+    }
+#else
+    UNUSED(dir_path);
+#endif // TASKS_LOCK
+
     return true;
 }
 
@@ -396,6 +423,7 @@ bool ls_run(Command *self, const char *program_name, int argc, char **argv)
 
     char *dir_path = find_relative_tasks_directory();
     if (!dir_path) return false;
+    if (!lock_tasks_dir(dir_path)) return false;
 
     Tasks tasks = {0};
     if (!load_tasks(&tasks, dir_path)) return false;
@@ -655,6 +683,7 @@ bool todo_run(Command *self, const char *program_name, int argc, char **argv)
 
     char *dir_path = find_relative_tasks_directory();
     if (!dir_path) return false;
+    if (!lock_tasks_dir(dir_path)) return false;
 
     String_Builder sb_input = {0};
     String_Builder sb_output = {0};
@@ -786,6 +815,7 @@ bool new_run(Command *self, const char *program_name, int argc, char **argv)
 
     char *dir_path = find_relative_tasks_directory();
     if (!dir_path) return false;
+    if (!lock_tasks_dir(dir_path)) return false;
 
     String_View title = SVLIT(DEFAULT_TASK_TITLE);
     if (sb_title.count > 0) {
@@ -920,6 +950,7 @@ bool find_run(Command *self, const char *program_name, int argc, char **argv)
 
     char *dir_path = find_relative_tasks_directory();
     if (!dir_path) return false;
+    if (!lock_tasks_dir(dir_path)) return false;
 
     Tasks tasks = {0};
     if (!load_tasks(&tasks, dir_path)) return false;
@@ -1038,6 +1069,7 @@ bool graph_run(Command *self, const char *program_name, int argc, char **argv)
 
     char *dir_path = find_relative_tasks_directory();
     if (!dir_path) return false;
+    if (!lock_tasks_dir(dir_path)) return false;
 
     Tasks tasks = {0};
     if (!load_tasks(&tasks, dir_path)) return false;
@@ -1133,6 +1165,7 @@ bool summary_run(Command *self, const char *program_name, int argc, char **argv)
 
     char *dir_path = find_relative_tasks_directory();
     if (!dir_path) return false;
+    if (!lock_tasks_dir(dir_path)) return false;
 
     Tasks tasks = {0};
     if (!load_tasks(&tasks, dir_path)) return false;
@@ -1264,6 +1297,12 @@ bool version_run(Command *self, const char *program_name, int argc, char **argv)
 #ifdef COMPILER_VERSION
     printf("Compiler: %s\n", COMPILER_VERSION);
 #endif // COMPILER_VERSION
+    printf("\n");
+#ifdef TASKS_LOCK
+    printf("Locking tasks folder: ON\n");
+#else
+    printf("Locking tasks folder: OFF\n");
+#endif
     return true;
 }
 

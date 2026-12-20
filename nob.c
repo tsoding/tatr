@@ -15,6 +15,7 @@
 #define _DEFAULT_SOURCE
 #define NOB_IMPLEMENTATION
 #define NOB_WARN_DEPRECATED
+#define NOB_EXPERIMENTAL_TRACE_CMD_RUN_FAIL
 #include "./thirdparty/nob.h"
 #define FLAG_IMPLEMENTATION
 #include "./thirdparty/flag.h"
@@ -32,7 +33,7 @@ typedef enum {
     __compiler_count,
 } Compiler;
 
-bool make_build_h(Compiler compiler);
+bool make_build_h(Compiler compiler, bool lock);
 const char *get_current_date(void);
 
 static_assert(__compiler_count == 4, "Amount of compilers have changed");
@@ -88,11 +89,13 @@ int main(int argc, char **argv)
     bool run = false;
     bool help = false;
     bool debug = false;
+    bool lock = false;
     char *compiler_name = NULL;
     flag_bool_var(&test, "test", false, "Run the tests after building");
     flag_bool_var(&run, "run", false, "Run the app after the build");
     flag_bool_var(&debug, "debug", false, "Run the app in the debugger (gf2 specifically)");
     flag_bool_var(&help, "help", false, "Print this help message");
+    flag_bool_var(&lock, "lock", false, "Enable locking tasks/ directory feature on each subcommand");
     flag_str_var(&compiler_name, "cc", "cc", "Compiler to use");
 
     if (!flag_parse(argc, argv)) {
@@ -123,7 +126,7 @@ int main(int argc, char **argv)
 
     if (!mkdir_if_not_exists(BUILD_FOLDER)) return 1;
 
-    if (!make_build_h(compiler)) return 1;
+    if (!make_build_h(compiler, lock)) return 1;
 
     cc(&cmd, compiler);
     cmd_append(&cmd, "-o", BUILD_FOLDER"tatr");
@@ -160,7 +163,7 @@ int main(int argc, char **argv)
     return 0;
 }
 
-bool make_build_h(Compiler compiler)
+bool make_build_h(Compiler compiler, bool lock)
 {
     bool result = true;
 
@@ -224,6 +227,9 @@ bool make_build_h(Compiler compiler)
         nob_log(WARNING, "%s file doesn't exist. `tatr-init` will not create it along with the tasks/ folder", tasks_readme_md_file);
     }
 
+    if (lock) {
+        sb_appendf(&sb_build_h, "#define TASKS_LOCK\n");
+    }
     sb_appendf(&sb_build_h, "#endif // BUILD_H_\n");
 
     if (!write_entire_file(BUILD_FOLDER"build.h", sb_build_h.items, sb_build_h.count)) return_defer(false);
