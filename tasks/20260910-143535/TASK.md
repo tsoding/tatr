@@ -1,8 +1,8 @@
 # Some sort of lock-file mechanism
 
 - STATUS: OPEN
-- PRIORITY: 110
-- TAGS: 
+- PRIORITY: 30
+- TAGS:
 
 To block tatr commands while others are working. I need to research
 how these kind of mechanisms are usually done.
