@@ -76,7 +76,10 @@ void cc(Cmd *cmd, Compiler compiler)
     cmd_append(cmd, "-I"THIRDPARTY_FOLDER);
     cmd_append(cmd, "-I"BUILD_FOLDER);
     cmd_append(cmd, "-I"SRC_FOLDER);
-    if (compiler == CLANG) cmd_append(cmd, "-fsanitize=memory");
+    if (compiler == CLANG) {
+        cmd_append(cmd, "-fsanitize=memory");
+        cmd_append(cmd, "-fsanitize=undefined");
+    }
     cmd_append(cmd, "-ggdb");
 }
 

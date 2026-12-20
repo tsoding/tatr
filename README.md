@@ -107,9 +107,14 @@ You are welcome to make your own tools.
 
 ### Environment Variables
 
+<!-- TASK(20261221-022712): some sort of `tatr-envar` tool that enables you to explore existing envars -->
+
 - `TATR_EDITOR` — Command line that the tool will use to open up an external
   text editor. If unset it will check `EDITOR`. And if it is unset too it will
   just try to execute `vi`. If even `vi` fails it's your fault now.
+  If no format parameters are used the tool assumes `%files` at the end.
+  That is if `TATR_EDITOR='vim'` it is assumed to be `TATR_EDITOR='vim %files'`.
+  `%files` is replaced with all the files that the tools wants to open.
   <!-- This logic is implement at NOTE(20261123-222222) -->
 - `TATR_EDITOR_THRESHOLD` — If the tool tries to open too many files it will
   issue a warning asking the user if they really wanna do it. This may happen
@@ -117,6 +122,18 @@ You are welcome to make your own tools.
   control it with this envar. Set it to `unlimited` to completely disable the
   prompt.
   <!-- This logic is implemented at NOTE(20261124-184919) -->
+- `TATR_GREP` — Command line that `tatr-ref` will use to grep the codebase.
+  The default is `grep --exclude-dir=.git -Irn`.
+  If no format parameters are used the tool assumes `%pat %dir` at the end.
+  That is if `TATR_GREP='grep -rn'` it is assumed to be `TATR_GREP='grep -rn %pat %dir'`.
+  `%pat` is the pattern, and `%dir` is the folder for grepping.
+  Modern improved greps like [ag][] can be configured like `TATR_GREP='ag'`.
+  While greps with unconventional CLI syntax like [ugrep][] can be configured like this:
+  `TATR_GREP='ugrep %pat -f %dir'`.
+  <!-- This logic is implemented at NOTE(20261220-104551) -->
+
+[ugrep]: https://ugrep.com/
+[ag]: https://geoff.greer.fm/ag/
 
 ### Tatr Query Language (TQL)
 

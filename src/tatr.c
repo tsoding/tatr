@@ -25,6 +25,7 @@
 #include "update.h"
 #include "task.h"
 #include "build.h"
+#include "cli.h"
 
 #include <inttypes.h>
 
@@ -38,6 +39,7 @@
 // These macros are referenced in NOTE(20261124-184919)
 #define EDITOR_THRESHOLD_ENVAR_NAME "TATR_EDITOR_THRESHOLD"
 #define EDITOR_DEFAULT_THRESHOLD 10
+#define GREP_ENVAR_NAME "TATR_GREP"
 
 #define ANSI_RED    "\033[1;31m"
 #define ANSI_CYAN   "\033[36m"
@@ -427,7 +429,9 @@ bool ls_run(Command *self, const char *program_name, int argc, char **argv)
 
     Tasks tasks = {0};
     if (!load_tasks(&tasks, dir_path)) return false;
-    qsort(tasks.items, tasks.count, sizeof(*tasks.items), task_sorter(by_id));
+    if (tasks.count > 0) {
+        qsort(tasks.items, tasks.count, sizeof(*tasks.items), task_sorter(by_id));
+    }
     if (ascending) {
         for (size_t i = 0; i < tasks.count/2; ++i) {
             size_t j = tasks.count - 1 - i;
@@ -582,10 +586,23 @@ bool open_files_in_editor(File_Paths files, bool force_unlimited)
     if (files.count == 0) return_defer(true);
 
     // If you update this place don't forget to update NOTE(20261123-222222)
-    const char *editor = NULL;
-    if (!editor) editor = getenv("TATR_EDITOR");
-    if (!editor) editor = getenv("EDITOR");
-    if (!editor) editor = "vi";
+    const char *editor_cli = NULL;
+    Cli_Source cli_source;
+    const char *cli_source_envar;
+    if (!editor_cli) {
+        editor_cli = getenv("TATR_EDITOR");
+        cli_source = CLI_ENVAR;
+        cli_source_envar = "TATR_EDITOR";
+    }
+    if (!editor_cli) {
+        editor_cli = getenv("EDITOR");
+        cli_source = CLI_ENVAR;
+        cli_source_envar = "EDITOR";
+    }
+    if (!editor_cli) {
+        editor_cli = "vi";
+        cli_source = CLI_DEFAULT;
+    }
 
     {
         // If you change this logic don't forget to change NOTE(20261124-184919)
@@ -612,12 +629,12 @@ bool open_files_in_editor(File_Paths files, bool force_unlimited)
                 { .c = 'q', .description = "also no" },
             };
             sb_appendf(&prompt, "%sWARNING!%s ", uc(ANSI_YELLOW), uc(ANSI_RESET));
-            sb_appendf(&prompt, "You are about to open %s%zu%s files using `%s`.\n", uc(ANSI_RED), files.count, uc(ANSI_RESET), editor);
+            sb_appendf(&prompt, "You are about to open %s%zu%s files using `%s`.\n", uc(ANSI_RED), files.count, uc(ANSI_RESET), editor_cli);
             sb_appendf(&prompt, "The threshold for this prompt appearing is set to %s%lld%s.\n", uc(ANSI_RED), file_threshold, uc(ANSI_RESET));
             sb_appendf(&prompt, "You can change it by setting the %s%s%s environment variable.\n", uc(ANSI_CYAN), EDITOR_THRESHOLD_ENVAR_NAME, uc(ANSI_RESET));
             sb_appendf(&prompt, "Are you sure you want to open this many files at once?");
             sb_append_null(&prompt);
-            switch (user_prompt(temp_sprintf(prompt.items, files.count, file_threshold, EDITOR_THRESHOLD_ENVAR_NAME), options, ARRAY_LEN(options), 'q')) {
+            switch (user_prompt(prompt.items, options, ARRAY_LEN(options), 'q')) {
                 case 'y': break;
                 case 'n': case 'q': return_defer(true);
                 default: UNREACHABLE("user_prompt");
@@ -625,13 +642,25 @@ bool open_files_in_editor(File_Paths files, bool force_unlimited)
         }
     }
 
-    shlex_init(&shlex, editor, editor + strlen(editor));
-    while (shlex_next(&shlex)) {
-        cmd_append(&cmd, temp_strdup(shlex.string));
+    Param params[] = {
+        {
+            .name = "files",
+            .description = "files",
+            .append = param_append_files,
+            .data = &files,
+        }
+    };
+
+    size_t sub_count = 0;
+    if (!parse_cli_with_params(&cmd, cli_source, cli_source_envar, editor_cli, params, ARRAY_LEN(params), &sub_count)) {
+        return_defer(false);
     }
-    da_foreach(const char *, file, &files) {
-        cmd_append(&cmd, *file);
+    if (sub_count == 0) {
+        da_foreach(const char *, file, &files) {
+            cmd_append(&cmd, *file);
+        }
     }
+
     if (!cmd_run(&cmd)) return_defer(false);
 
 defer:
@@ -1039,12 +1068,45 @@ bool ref_run(Command *self, const char *program_name, int argc, char **argv)
 
     da_append(&rel_path, SVLIT(".."));
 
+    // If you change this logic don't forget to change NOTE(20261220-104551)
+    const char *grep_cli = NULL;
+    Cli_Source cli_source;
+    if (!grep_cli) {
+        grep_cli = getenv(GREP_ENVAR_NAME);
+        cli_source = CLI_ENVAR;
+    }
+    if (!grep_cli) {
+        grep_cli = "grep --exclude-dir=.git -Irn";
+        cli_source = CLI_DEFAULT;
+    }
+
     // TASK(20260901-051338): Make the grep command configurable for `tatr-ref`
-    cmd_append(&cmd, "grep");
-    cmd_append(&cmd, "--exclude-dir=.git");
-    cmd_append(&cmd, "-Irn");
-    cmd_append(&cmd, huid);
-    cmd_append(&cmd, path_render_cstr(&sb_path, rel_path));
+
+    path_render_cstr(&sb_path, rel_path);
+    Param params[] = {
+        {
+            .name = "pat",
+            .description = "grep pattern",
+            .append = param_append_cstr,
+            .data = &huid,
+        },
+        {
+            .name = "dir",
+            .description = "root directory",
+            .append = param_append_cstr,
+            .data = &sb_path.items,
+        },
+    };
+    size_t sub_count = 0;
+    if (!parse_cli_with_params(&cmd, cli_source, GREP_ENVAR_NAME, grep_cli, params, ARRAY_LEN(params), &sub_count)) {
+        return false;
+    }
+
+    if (sub_count == 0) {
+        cmd_append(&cmd, huid);
+        cmd_append(&cmd, sb_path.items);
+    }
+
     if (!cmd_run(&cmd)) return false;
 
     return true;
@@ -1511,6 +1573,7 @@ int main(int argc, char **argv)
 #include "query.c"
 #include "update.c"
 #include "task.c"
+#include "cli.c"
 
 #define NOB_IMPLEMENTATION
 #define NOB_OVERWRITE_TEMP_ON_REWIND
