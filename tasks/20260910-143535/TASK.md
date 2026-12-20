@@ -14,7 +14,7 @@ if you start [`BEGIN EXCLUSIVE;`][2]
 
 ---
 
-On a stream we instroduced locking based on [flock(2)][3]. I'm not entirely sure
+On a stream we introduced locking based on [flock(2)][3]. I'm not entirely sure
 if I use it correctly or if there is no pitfalls with how I approach it, so
 I've put it behind a feature flag. You gotta build it with `./nob -lock` to
 enable it.
