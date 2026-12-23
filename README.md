@@ -107,8 +107,6 @@ You are welcome to make your own tools.
 
 ### Environment Variables
 
-<!-- TASK(20261221-022712): some sort of `tatr-envar` tool that enables you to explore existing envars -->
-
 - `TATR_EDITOR` — Command line that the tool will use to open up an external
   text editor. If unset it will check `EDITOR`. And if it is unset too it will
   just try to execute `vi`. If even `vi` fails it's your fault now.

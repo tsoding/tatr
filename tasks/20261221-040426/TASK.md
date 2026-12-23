@@ -14,3 +14,7 @@ Things to add to the config file:
 - [ ] `TATR_GREP` envar
 - [ ] Default suffix (the default value for the `-s` flag of `tatr-new` and others).
       The could also have an envar btw.
+
+---
+
+Consider implementing `tatr-config` in the scope of this task too. See TASK(20261221-022712).
